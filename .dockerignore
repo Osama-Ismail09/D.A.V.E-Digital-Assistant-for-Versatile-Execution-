@@ -1,0 +1,34 @@
+# Git
+.git/
+.gitignore
+
+# Python virtual environments
+.venv/
+venv/
+env/
+
+# Python cache
+__pycache__/
+*.py[cod]
+*.pyo
+
+# Secrets
+.env
+.env.*
+
+# Logs
+logs/*.log
+
+# Private/local data
+data/memory/
+data/uploads/
+
+# Local AI models
+models/
+
+# VS Code
+.vscode/
+
+# Operating system files
+.DS_Store
+Thumbs.db
