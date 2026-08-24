@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     version: str = "0.1.0"
     debug: bool = True
 
+    openai_api_key: str | None = None
+    openai_model: str = "gpt-5.6"
+
     model_config = SettingsConfigDict(
         env_file=".env",
         env_file_encoding="utf-8",
