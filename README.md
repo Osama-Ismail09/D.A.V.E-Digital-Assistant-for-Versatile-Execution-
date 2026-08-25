@@ -1,201 +1,223 @@
-# D.A.V.E. — Digital Assistant for Versatile Execution
+# DAVE — Digital Assistant for Versatile Execution
 
-> A modular, hybrid AI assistant designed for local-first operation, cloud-assisted reasoning, tool execution, voice, vision, memory, and secure multi-device access.
+DAVE is a modular hybrid digital-assistant project designed to combine **local AI**, **cloud AI**, offline resilience, and future memory, knowledge, tool, and voice capabilities behind a provider-agnostic architecture.
+
+The project is being developed incrementally, with each phase documented through engineering reports, architecture records, validation results, and Architecture Decision Records (ADRs).
 
 ## Project Status
 
-**Current milestone:** Phase 1 — Foundation & Infrastructure — **Complete**  
-**Next milestone:** Phase 2 — AI Brain & Hybrid Router
+| Phase | Focus | Status |
+|---|---|---|
+| Phase 1 | Foundation & Containerization | Complete |
+| Phase 2 | Hybrid AI Foundation | Complete |
+| Phase 3 | Memory & Offline Knowledge | Next |
 
-D.A.V.E. is being developed incrementally as a long-running personal AI platform rather than a single chatbot script. The current implementation provides the server, configuration, logging, containerization, and development infrastructure that later AI, voice, vision, memory, and automation components will use.
+DAVE currently has a tested hybrid inference foundation capable of routing requests between OpenAI and a local Ollama model.
 
-## Vision
+## Current Capabilities
 
-The long-term goal is an assistant that can:
+Phase 2 added:
 
-- Run continuously on an always-on home computer/server.
-- Accept requests from PCs, laptops, phones, microphones, and eventually cameras.
-- Use cloud AI when online and appropriate.
-- Fall back to a local model when offline.
-- Prefer local execution for simple device/computer actions.
-- Maintain local memory and searchable offline knowledge.
-- Execute controlled tools such as opening files/apps, working with documents, and assisting with email workflows.
-- Support wake-word voice interaction and spoken responses.
-- Provide secure remote access from outside the home network.
-- Use vision for physical workspace and design-assistance workflows.
+- Common `AIProvider` abstraction
+- OpenAI cloud provider
+- Ollama local provider
+- Qwen3 4B local model
+- Connectivity detection
+- AI router
+- Routing modes: `auto`, `local`, `cloud`, and `offline`
+- Hybrid `/api/chat` endpoint
+- Automatic provider fallback
+- Structured diagnostic errors with diagnostic IDs
+- Persistent application logging
+- Dockerized cloud + local routing
+- Docker-to-host Ollama connectivity
 
-## Implemented Architecture — Phase 1
-
-```text
-Windows Host
-    |
-    +-- Git / GitHub -------- source control and remote backup
-    |
-    +-- Docker Desktop
-          |
-          +-- WSL 2 Linux backend
-                |
-                +-- Docker Compose
-                      |
-                      +-- DAVE container
-                            |
-                            +-- Python 3.13
-                            +-- FastAPI / Uvicorn
-                            +-- Configuration (core/settings.py)
-                            +-- Logging (core/logging.py)
-                            +-- / endpoint
-                            +-- /health endpoint
-
-Host .env --------------------> runtime configuration (private)
-Host logs/dave.log <----------> persistent container logs
-```
-
-See [`docs/architecture/phase-01-system-architecture.drawio`](docs/architecture/phase-01-system-architecture.drawio) for the editable Draw.io diagram.
-
-## Target Hybrid AI Architecture
+## Hybrid AI Architecture
 
 ```text
-Phone / PC / Laptop / Voice / Vision
-                |
-                v
-          DAVE API Gateway
-                |
-                v
-        Intent + Task Router
-         /       |        \
-        /        |         \
- Local Tools  AI Router   Memory/RAG
-               /   \
-              /     \
-      Cloud Model   Local Model
-          |             |
-          +------v------+
-                 |
-             Response
-                 |
-       Text / Voice / Actions
+Client / Swagger / future UI
+            |
+            v
+      FastAPI /api/chat
+            |
+            v
+         AIRouter
+        /       \
+       v         v
+OllamaProvider  OpenAIProvider
+       |             |
+       v             v
+   Qwen3 4B        OpenAI
+     LOCAL          CLOUD
 ```
 
-This is a **target architecture**, not a claim that these components are already implemented.
+DAVE's API and service layers operate against a common provider abstraction rather than directly depending on a specific AI vendor. This leaves room for additional providers without redesigning the central chat API.
 
-## Technology Stack
+More detail is available in the [Phase 2 Hybrid AI Architecture](docs/architecture/phase-02-hybrid-ai-architecture.md).
 
-### Implemented
+## Routing Modes
 
-- Python 3.13
-- FastAPI
-- Uvicorn
-- Pydantic Settings
-- Python logging
-- Git + GitHub
-- Docker Desktop
-- WSL 2
-- Docker Compose
+| Mode | AI inference behavior | Internet behavior |
+|---|---|---|
+| `auto` | DAVE chooses; AUTO v1 prefers local | Allowed |
+| `local` | Local provider | Other future DAVE tools may still use the internet |
+| `cloud` | Cloud preferred; local fallback currently allowed | Allowed |
+| `offline` | Local provider only | Intended to become a system-wide no-internet guarantee |
 
-### Planned
+> `offline` currently controls AI-provider routing. Full network and tool-level offline enforcement is future work.
 
-- Cloud LLM provider(s)
-- Local LLM inference
-- Local database and retrieval/memory layer
-- Speech-to-text / wake word / text-to-speech
-- Controlled computer automation tools
-- Secure remote client access
-- Vision/camera pipeline
+AUTO is intentionally simple in the current version. Future routing can consider task complexity, privacy, cost, latency, provider health, context size, capabilities, tool requirements, and local hardware load.
 
-## Repository Structure
+## Project Structure
 
 ```text
 DAVE/
-├── app/                  # FastAPI application entry point
-├── clients/              # External service/device clients
-├── config/               # Non-secret configuration resources
-├── core/                 # Core application infrastructure
-│   ├── __init__.py
-│   ├── settings.py
-│   └── logging.py
-├── data/                  # Local application data
-├── docker/
-│   └── Dockerfile
-├── docs/                  # Engineering documentation
-├── logs/                  # Runtime logs (log files ignored by Git)
-├── scripts/               # Project utility/maintenance scripts
-├── tests/                 # Automated tests
-├── .dockerignore
-├── .env                   # Private local configuration; ignored by Git
-├── .env.example           # Safe configuration template
-├── .gitignore
-├── compose.yml            # or compose.yaml, depending on repository filename
-└── requirements.txt
+├── app/                 # FastAPI application and API routes
+├── core/                # Routing, connectivity, settings, errors, and core services
+├── providers/           # Cloud and local AI provider adapters
+├── docker/              # Docker image configuration
+├── docs/                # Engineering documentation and ADRs
+├── logs/                # Persistent application logs
+├── compose.yml          # Docker Compose configuration
+├── requirements.txt     # Python dependencies
+└── README.md            # Project overview
 ```
 
-## Running the Current Server
+The documentation directory is organized separately from runtime code so architectural history and implementation remain easy to navigate.
 
-### Local development
+## Local Development
+
+Activate the Python virtual environment and make sure Ollama is running.
+
+Start DAVE:
 
 ```powershell
 python -m uvicorn app.main:app --reload
 ```
 
-### Docker
-
-```powershell
-docker compose build
-docker compose up -d
-```
-
-Check the service:
+Swagger / OpenAPI interface:
 
 ```text
-http://127.0.0.1:8000/
+http://127.0.0.1:8000/docs
+```
+
+Health endpoint:
+
+```text
 http://127.0.0.1:8000/health
 ```
 
-View logs:
+## Docker Development
+
+Make sure Docker Desktop and Ollama are running, then build and start DAVE:
 
 ```powershell
-docker compose logs -f
+docker compose build
+docker compose up
 ```
 
-Stop the stack:
+When containerized, DAVE uses `host.docker.internal:11434` to reach Ollama running on the Windows host.
+
+Stop the stack cleanly with:
 
 ```powershell
 docker compose down
 ```
 
-## Security Principles
+## Configuration and Secrets
 
-- Secrets are stored in `.env`, which is excluded from Git and the Docker build context.
-- `.env.example` documents required variables without containing credentials.
-- Runtime log files are kept out of source control.
-- Local models, uploads, memory data, and local databases are intended to remain outside Git.
-- Future computer-control functionality will use explicit tools and permission boundaries rather than unrestricted model shell access.
-- Future remote access will require authentication and encrypted transport before exposure outside the local machine/network.
+Runtime configuration is loaded from environment variables.
 
-## Documentation
+Secrets belong in `.env` and **must not be committed to Git**. A safe example environment file should contain variable names and placeholder values only.
+
+Important AI configuration includes:
+
+```text
+OPENAI_API_KEY
+OPENAI_MODEL
+OLLAMA_BASE_URL
+OLLAMA_MODEL
+```
+
+## Logging and Diagnostics
+
+DAVE writes application logs to:
+
+```text
+logs/dave.log
+```
+
+Known DAVE errors can carry:
+
+- a human-readable message,
+- a stable error code, and
+- a unique diagnostic ID.
+
+This allows the API to return a concise diagnostic reference while technical details remain available in persistent logs.
+
+Phase 2 validated this behavior when both the local and cloud AI paths were deliberately made unavailable.
+
+## Current Limitations
+
+The current system is an engineering foundation rather than a finished personal assistant.
+
+Not yet implemented:
+
+- capability-aware AUTO routing,
+- system-wide offline enforcement,
+- durable conversational memory,
+- offline knowledge retrieval,
+- controlled tool/action execution,
+- voice and wake-word interaction,
+- production security hardening, and
+- automated coverage for all currently manual integration tests.
+
+These are intentionally deferred to later development phases.
+
+## Next Phase — Memory & Offline Knowledge
+
+Phase 3 will extend the hybrid AI foundation with persistent memory and local knowledge capabilities.
+
+The planned direction includes:
+
+- memory architecture and boundaries,
+- local persistence,
+- conversation/session storage,
+- relevant-context retrieval,
+- local document and knowledge ingestion,
+- privacy, retention, and deletion rules,
+- offline behavior, and
+- memory/knowledge diagnostics and testing.
+
+See the [Development Roadmap](docs/roadmap.md) for the current plan.
+
+## Engineering Documentation
+
+The repository includes engineering documentation intended to preserve both the current design and the history of how DAVE evolved.
+
+Start with the [Documentation Index](docs/README.md).
+
+Key documents:
 
 - [Development Roadmap](docs/roadmap.md)
-- [Phase 1 Engineering Report](docs/phases/phase-01-foundation.md)
-- [Architecture Decision Records](docs/decisions/)
-- [Phase 1 Draw.io Architecture](docs/architecture/phase-01-system-architecture.drawio)
-- [Target Hybrid AI Draw.io Architecture](docs/architecture/target-hybrid-ai-architecture.drawio)
+- [Phase 1 Engineering Report](docs/phases/phase-01-foundation/engineering-report.md)
+- [Phase 2 Engineering Report](docs/phases/phase-02-hybrid-ai/engineering-report.md)
+- [Phase 2 Test & Validation Record](docs/phases/phase-02-hybrid-ai/test-validation.md)
+- [Phase 2 Hybrid AI Architecture](docs/architecture/phase-02-hybrid-ai-architecture.md)
+- [Architecture Decision Records](docs/decisions/README.md)
 
-## Current Health
+The root README describes the **current** state of DAVE. Historical changes are preserved through Git history and phase-specific engineering documentation rather than duplicate root README files.
 
-Phase 1 has been manually verified by:
+## Development Principles
 
-- Starting FastAPI locally.
-- Confirming `/` and `/health` responses.
-- Confirming application and request logs in the terminal.
-- Confirming persistent logs in `logs/dave.log`.
-- Building the Docker image successfully.
-- Running DAVE through Docker Compose.
-- Confirming Docker's recurring health check receives HTTP `200 OK`.
-- Confirming host/container log persistence.
+DAVE is being built around a few core engineering principles:
 
-## Next
-
-Phase 2 begins with a provider-neutral AI interface, followed by cloud/local providers, connectivity-aware routing, task routing, and automatic fallback.
+- **Modularity** — provider and platform-specific behavior stays behind explicit interfaces.
+- **Local-first capability** — useful operation should remain possible without depending entirely on cloud AI.
+- **Controlled execution** — future tools should operate through defined interfaces rather than unrestricted model execution.
+- **Observability** — routing, failures, and system behavior should be diagnosable.
+- **Incremental architecture** — capabilities are added in documented phases rather than tightly coupling the entire system at once.
 
 ---
 
-**D.A.V.E.** stands for **Digital Assistant for Versatile Execution**.
+**DAVE — Digital Assistant for Versatile Execution**
