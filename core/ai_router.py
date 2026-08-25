@@ -1,6 +1,7 @@
 from enum import Enum
 
 from core.connectivity import ConnectivityDetector
+from core.errors import AIUnavailableError
 from providers.base import AIProvider
 
 
@@ -11,7 +12,7 @@ class RoutingMode(str, Enum):
     OFFLINE = "offline"
 
 
-class NoProviderAvailableError(RuntimeError):
+class NoProviderAvailableError(AIUnavailableError):
     def __init__(
         self,
         *,
@@ -24,10 +25,7 @@ class NoProviderAvailableError(RuntimeError):
         self.online = online
 
         super().__init__(
-            "No AI providers are currently available. "
-            f"local_available={local_available}, "
-            f"cloud_available={cloud_available}, "
-            f"online={online}"
+            "No AI providers are currently available."
         )
 
 
@@ -69,7 +67,7 @@ class AIRouter:
                 "but no local provider is available."
             )
 
-        # Check whether the internet/cloud endpoint is reachable.
+        # Check internet/cloud reachability.
         online = await self.connectivity.is_online()
 
         cloud_available = (
@@ -97,7 +95,7 @@ class AIRouter:
         # Version 1 policy:
         # Prefer local AI to minimize cloud cost.
         #
-        # Later versions will consider:
+        # Future routing versions can consider:
         # - task complexity
         # - privacy
         # - required capabilities
@@ -115,8 +113,8 @@ class AIRouter:
             return self.cloud_provider
 
         # Neither provider is available.
-        # Raise a structured diagnostic error rather than
-        # failing with an unexplained generic exception.
+        # This structured error carries diagnostic information
+        # that the API and logging system can expose safely.
         raise NoProviderAvailableError(
             local_available=local_available,
             cloud_available=cloud_available,

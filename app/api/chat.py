@@ -4,6 +4,7 @@ from fastapi import APIRouter, HTTPException
 
 from core.ai_router import AIRouter, NoProviderAvailableError
 from core.ai_service import AIService
+from core.errors import DAVEError
 from core.models import AIRequest, AIResponse
 from providers.cloud.openai.provider import OpenAIProvider
 from providers.local.ollama.provider import OllamaProvider
@@ -55,15 +56,26 @@ async def chat(request: AIRequest) -> AIResponse:
         )
 
     except NoProviderAvailableError as exc:
-        logger.exception(
-            "No AI provider available | mode=%s",
+        logger.error(
+            "No AI provider available | "
+            "diagnostic_id=%s | "
+            "mode=%s | "
+            "online=%s | "
+            "local_available=%s | "
+            "cloud_available=%s",
+            exc.diagnostic_id,
             request.mode.value,
+            exc.online,
+            exc.local_available,
+            exc.cloud_available,
         )
 
         raise HTTPException(
             status_code=503,
             detail={
-                "message": "No AI providers are currently available.",
+                "message": exc.message,
+                "code": exc.code,
+                "diagnostic_id": exc.diagnostic_id,
                 "mode": request.mode.value,
                 "online": exc.online,
                 "local_available": exc.local_available,
@@ -72,9 +84,10 @@ async def chat(request: AIRequest) -> AIResponse:
         ) from exc
 
     except RuntimeError as exc:
-        logger.exception(
-            "AI routing failed | mode=%s",
+        logger.error(
+            "AI routing failed | mode=%s | error=%s",
             request.mode.value,
+            str(exc),
         )
 
         raise HTTPException(
@@ -85,17 +98,39 @@ async def chat(request: AIRequest) -> AIResponse:
             },
         ) from exc
 
-    except Exception as exc:
+    except DAVEError as exc:
+        logger.error(
+            "DAVE error | "
+            "diagnostic_id=%s | "
+            "code=%s | "
+            "mode=%s | "
+            "message=%s",
+            exc.diagnostic_id,
+            exc.code,
+            request.mode.value,
+            exc.message,
+        )
+
+        raise HTTPException(
+            status_code=500,
+            detail={
+                "message": exc.message,
+                "code": exc.code,
+                "diagnostic_id": exc.diagnostic_id,
+                "mode": request.mode.value,
+            },
+        ) from exc
+
+    except Exception:
         logger.exception(
-            "AI request failed | mode=%s",
+            "Unexpected AI request failure | mode=%s",
             request.mode.value,
         )
 
         raise HTTPException(
             status_code=500,
             detail={
-                "message": "AI request failed.",
+                "message": "An unexpected AI error occurred.",
                 "mode": request.mode.value,
-                "error": str(exc),
             },
-        ) from exc
+        )

@@ -11,6 +11,7 @@ RUN python -m pip install --no-cache-dir -r requirements.txt
 
 COPY app ./app
 COPY core ./core
+COPY providers ./providers
 
 RUN mkdir -p logs
 
