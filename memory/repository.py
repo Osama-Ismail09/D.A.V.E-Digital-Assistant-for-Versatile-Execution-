@@ -3,6 +3,9 @@ from abc import ABC, abstractmethod
 from memory.models import (
     Conversation,
     DurableMemory,
+    KnowledgeChunk,
+    KnowledgeDocument,
+    KnowledgeScope,
     MemorySettings,
     Message,
 )
@@ -95,4 +98,62 @@ class MemoryRepository(ABC):
         self,
         settings: MemorySettings,
     ) -> MemorySettings:
+        pass
+
+    @abstractmethod
+    def create_knowledge_document(
+        self,
+        document: KnowledgeDocument,
+    ) -> KnowledgeDocument:
+        pass
+
+    @abstractmethod
+    def get_knowledge_document(
+        self,
+        document_id: str,
+    ) -> KnowledgeDocument | None:
+        pass
+
+    @abstractmethod
+    def list_knowledge_documents(
+        self,
+        *,
+        scope: KnowledgeScope | None = None,
+        conversation_id: str | None = None,
+    ) -> list[KnowledgeDocument]:
+        pass
+
+    @abstractmethod
+    def update_knowledge_document(
+        self,
+        document: KnowledgeDocument,
+    ) -> KnowledgeDocument:
+        pass
+
+    @abstractmethod
+    def delete_knowledge_document(
+        self,
+        document_id: str,
+    ) -> bool:
+        pass
+
+    @abstractmethod
+    def add_knowledge_chunk(
+        self,
+        chunk: KnowledgeChunk,
+    ) -> KnowledgeChunk:
+        pass
+
+    @abstractmethod
+    def get_knowledge_chunks(
+        self,
+        document_id: str,
+    ) -> list[KnowledgeChunk]:
+        pass
+
+    @abstractmethod
+    def delete_knowledge_chunks(
+        self,
+        document_id: str,
+    ) -> int:
         pass

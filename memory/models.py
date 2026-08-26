@@ -2,7 +2,7 @@ from datetime import datetime, timezone
 from enum import Enum
 from uuid import uuid4
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 
 
 def utc_now() -> datetime:
@@ -34,6 +34,13 @@ class MemorySource(str, Enum):
 class KnowledgeScope(str, Enum):
     CONVERSATION = "conversation"
     GLOBAL = "global"
+
+
+class IngestionStatus(str, Enum):
+    PENDING = "pending"
+    PROCESSING = "processing"
+    READY = "ready"
+    FAILED = "failed"
 
 
 class Conversation(BaseModel):
@@ -78,10 +85,11 @@ class ConversationAttachment(BaseModel):
 
     conversation_id: str
 
-    name: str
+    original_name: str
     stored_path: str
 
     media_type: str | None = None
+    size_bytes: int | None = None
 
     created_at: datetime = Field(default_factory=utc_now)
 
@@ -89,17 +97,42 @@ class ConversationAttachment(BaseModel):
 class KnowledgeDocument(BaseModel):
     id: str = Field(default_factory=new_id)
 
-    name: str
+    original_name: str
     stored_path: str
 
     scope: KnowledgeScope
-
     conversation_id: str | None = None
 
     media_type: str | None = None
+    size_bytes: int | None = None
+
+    ingestion_status: IngestionStatus = IngestionStatus.PENDING
+    ingestion_error: str | None = None
 
     created_at: datetime = Field(default_factory=utc_now)
     updated_at: datetime = Field(default_factory=utc_now)
+
+    @model_validator(mode="after")
+    def validate_scope(self):
+        if (
+            self.scope == KnowledgeScope.CONVERSATION
+            and self.conversation_id is None
+        ):
+            raise ValueError(
+                "Conversation-scoped knowledge requires "
+                "a conversation_id."
+            )
+
+        if (
+            self.scope == KnowledgeScope.GLOBAL
+            and self.conversation_id is not None
+        ):
+            raise ValueError(
+                "Global knowledge must not have "
+                "a conversation_id."
+            )
+
+        return self
 
 
 class KnowledgeChunk(BaseModel):

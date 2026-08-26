@@ -8,9 +8,11 @@ from core.errors import DAVEError
 from core.models import AIRequest, AIResponse
 from memory.context_builder import ConversationContextBuilder
 from memory.conversation_service import ConversationService
+from memory.knowledge_retrieval import KnowledgeRetriever
 from memory.memory_intent import (
     extract_explicit_memory_statement,
 )
+from memory.retrieval import MemoryRetriever
 from memory.service import MemoryService
 from memory.sqlite_repository import SQLiteMemoryRepository
 from providers.cloud.openai.provider import OpenAIProvider
@@ -36,6 +38,14 @@ conversation_service = ConversationService(
 )
 
 memory_service = MemoryService(
+    repository=memory_repository,
+)
+
+memory_retriever = MemoryRetriever(
+    memory_service=memory_service,
+)
+
+knowledge_retriever = KnowledgeRetriever(
     repository=memory_repository,
 )
 
@@ -134,9 +144,40 @@ async def chat(request: AIRequest) -> AIResponse:
                 response=response_text,
             )
 
+        relevant_memories = (
+            memory_retriever.retrieve(
+                request.prompt
+            )
+        )
+
+        logger.info(
+            "Durable memory retrieval completed | "
+            "conversation_id=%s | "
+            "results=%s",
+            conversation.id,
+            len(relevant_memories),
+        )
+
+        knowledge_results = (
+            knowledge_retriever.retrieve(
+                request.prompt,
+                conversation_id=conversation.id,
+            )
+        )
+
+        logger.info(
+            "Knowledge retrieval completed | "
+            "conversation_id=%s | "
+            "results=%s",
+            conversation.id,
+            len(knowledge_results),
+        )
+
         context = context_builder.build(
             messages=previous_messages,
             current_prompt=request.prompt,
+            durable_memories=relevant_memories,
+            knowledge_results=knowledge_results,
         )
 
         provider = await ai_router.get_provider(
@@ -183,7 +224,7 @@ async def chat(request: AIRequest) -> AIResponse:
 
     except ValueError as exc:
         logger.warning(
-            "Conversation error | "
+            "Conversation or knowledge error | "
             "mode=%s | "
             "conversation_id=%s | "
             "error=%s",
