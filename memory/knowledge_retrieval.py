@@ -1,4 +1,5 @@
 import re
+from dataclasses import dataclass
 
 from memory.models import (
     IngestionStatus,
@@ -22,6 +23,7 @@ _STOP_WORDS = {
     "but",
     "by",
     "do",
+    "does",
     "for",
     "from",
     "how",
@@ -60,13 +62,20 @@ def tokenize(text: str) -> set[str]:
     return words - _STOP_WORDS
 
 
+@dataclass(frozen=True)
+class KnowledgeSearchResult:
+    document: KnowledgeDocument
+    chunk: KnowledgeChunk
+    score: int
+
+
 class KnowledgeRetriever:
     def __init__(
         self,
         repository: MemoryRepository,
         *,
         max_results: int = 5,
-        minimum_score: int = 1,
+        minimum_score: int = 2,
     ) -> None:
         self.repository = repository
         self.max_results = max_results
@@ -77,53 +86,28 @@ class KnowledgeRetriever:
         query: str,
         *,
         conversation_id: str | None = None,
-    ) -> list[tuple[KnowledgeDocument, KnowledgeChunk]]:
+    ) -> list[KnowledgeSearchResult]:
         query_tokens = tokenize(query)
 
         if not query_tokens:
             return []
 
-        documents: list[KnowledgeDocument] = []
-
-        global_documents = (
-            self.repository.list_knowledge_documents(
-                scope=KnowledgeScope.GLOBAL
-            )
+        documents = self._eligible_documents(
+            conversation_id=conversation_id
         )
 
-        documents.extend(global_documents)
-
-        if conversation_id is not None:
-            conversation_documents = (
-                self.repository.list_knowledge_documents(
-                    scope=KnowledgeScope.CONVERSATION,
-                    conversation_id=conversation_id,
-                )
-            )
-
-            documents.extend(
-                conversation_documents
-            )
-
-        scored_results: list[
-            tuple[
-                int,
-                KnowledgeDocument,
-                KnowledgeChunk,
-            ]
-        ] = []
+        results: list[KnowledgeSearchResult] = []
 
         for document in documents:
-            if (
-                document.ingestion_status
-                != IngestionStatus.READY
-            ):
+            if document.ingestion_status != IngestionStatus.READY:
                 continue
 
-            chunks = (
-                self.repository.get_knowledge_chunks(
-                    document.id
-                )
+            filename_tokens = tokenize(
+                document.original_name
+            )
+
+            chunks = self.repository.get_knowledge_chunks(
+                document.id
             )
 
             for chunk in chunks:
@@ -131,31 +115,85 @@ class KnowledgeRetriever:
                     chunk.content
                 )
 
-                score = len(
+                chunk_overlap = len(
                     query_tokens & chunk_tokens
                 )
 
-                if score >= self.minimum_score:
-                    scored_results.append(
-                        (
-                            score,
-                            document,
-                            chunk,
-                        )
-                    )
+                filename_overlap = len(
+                    query_tokens & filename_tokens
+                )
 
-        scored_results.sort(
-            key=lambda item: (
-                item[0],
-                item[2].chunk_index,
+                score = (
+                    chunk_overlap * 2
+                    + filename_overlap
+                )
+
+                if score < self.minimum_score:
+                    continue
+
+                results.append(
+                    KnowledgeSearchResult(
+                        document=document,
+                        chunk=chunk,
+                        score=score,
+                    )
+                )
+
+        results.sort(
+            key=lambda result: (
+                result.score,
+                result.document.updated_at,
+                -result.chunk.chunk_index,
             ),
             reverse=True,
         )
 
-        return [
-            (document, chunk)
-            for _, document, chunk
-            in scored_results[
-                : self.max_results
-            ]
-        ]
+        return self._deduplicate(
+            results
+        )[: self.max_results]
+
+    def _eligible_documents(
+        self,
+        *,
+        conversation_id: str | None,
+    ) -> list[KnowledgeDocument]:
+        documents: list[KnowledgeDocument] = []
+
+        documents.extend(
+            self.repository.list_knowledge_documents(
+                scope=KnowledgeScope.GLOBAL
+            )
+        )
+
+        if conversation_id is not None:
+            documents.extend(
+                self.repository.list_knowledge_documents(
+                    scope=KnowledgeScope.CONVERSATION,
+                    conversation_id=conversation_id,
+                )
+            )
+
+        return documents
+
+    @staticmethod
+    def _deduplicate(
+        results: list[KnowledgeSearchResult],
+    ) -> list[KnowledgeSearchResult]:
+        seen: set[tuple[str, str]] = set()
+        deduplicated: list[KnowledgeSearchResult] = []
+
+        for result in results:
+            key = (
+                result.document.id,
+                result.chunk.content,
+            )
+
+            if key in seen:
+                continue
+
+            seen.add(key)
+            deduplicated.append(
+                result
+            )
+
+        return deduplicated
