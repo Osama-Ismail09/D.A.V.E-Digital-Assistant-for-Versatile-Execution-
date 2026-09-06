@@ -7,6 +7,7 @@ from fastapi import FastAPI
 from app.api.chat import router as chat_router
 from core.logging import setup_logging
 from core.settings import settings
+from memory.database import initialize_database
 
 
 setup_logging()
@@ -19,6 +20,9 @@ async def lifespan(app: FastAPI):
     logger.info("DAVE is starting...")
     logger.info("Version: %s", settings.version)
     logger.info("Debug mode: %s", settings.debug)
+
+    initialize_database()
+    logger.info("Database initialized")
 
     yield
 
@@ -37,6 +41,7 @@ app.include_router(
     chat_router,
     prefix="/api",
 )
+
 
 @app.get("/")
 def root():
